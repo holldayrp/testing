@@ -1,6 +1,6 @@
 use axum::{
     extract::Json,
-    http::{header, StatusCode},
+    http::{header, HeaderValue, Method, StatusCode},
     response::IntoResponse,
     routing::post,
     Router,
@@ -10,9 +10,11 @@ use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tower_http::cors::{Any, CorsLayer};
 
 const GRAPHQL_FRIENDLY_NAME: &str = "ProfileCometProfilePictureSetMutation";
 const GRAPHQL_DOC_ID: &str = "8707340955997640";
+const EXTENSION_ORIGIN: &str = "chrome-extension://lndhgifadjkdgpjhdcmpbklnjafcgbda";
 
 #[derive(Deserialize)]
 struct ImagePayload {
@@ -432,7 +434,24 @@ async fn run_handler(Json(payload): Json<RunRequest>) -> impl IntoResponse {
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new().route("/api/auto-pp/run", post(run_handler));
+    let cors = EXTENSION_ORIGIN
+        .parse::<HeaderValue>()
+        .map(|origin| {
+            CorsLayer::new()
+                .allow_origin(origin)
+                .allow_methods([Method::POST, Method::OPTIONS])
+                .allow_headers(Any)
+        })
+        .unwrap_or_else(|_| {
+            CorsLayer::new()
+                .allow_origin(Any)
+                .allow_methods([Method::POST, Method::OPTIONS])
+                .allow_headers(Any)
+        });
+
+    let app = Router::new()
+        .route("/api/auto-pp/run", post(run_handler))
+        .layer(cors);
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let addr = format!("0.0.0.0:{port}");
